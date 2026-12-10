@@ -1,15 +1,15 @@
-use axum::{routing::get, Router};
+mod routes;
+mod services;
+use services::supabase::Supabase;
 
 #[tokio::main]
 async fn main() {
-    let app = Router::new()
-        .route("/", get(|| async { "Rust backend is running!" }));
+    let supabase = Supabase::new();
+
+    let app = routes::routes().with_state(supabase);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080")
         .await
         .unwrap();
-
-    println!("Server running at http://localhost:8080");
-
     axum::serve(listener, app).await.unwrap();
 }
