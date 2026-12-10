@@ -10,15 +10,15 @@ export default function InputPage() {
 	};
 
 	return (
-		<div className="flex flex-col min-h-screen bg-amber-50 items-center py-6">
+		<div className="flex flex-col min-h-screen bg-white items-center py-6">
 			<h1 className="text-3xl font-bold text-gray-800 mb-4">
 				Write your bitchass md messages in:
 			</h1>
-			<div className="bg-amber-200 rounded-lg p-52 shadow-md">
+			<div className="rounded-lg p-3">
 				<form className="items-center flex flex-col" onSubmit={handleSubmit}>
 					<button
 						type="submit"
-						className="hover:bg-amber-700 text-white rounded-lg px-4 py-2"
+						className="bg-amber-200 hover:bg-amber-400 text-white rounded-lg px-4 py-2 mb-2"
 					>
 						{" "}
 						Submit{" "}
