@@ -1,7 +1,7 @@
 use dotenvy::dotenv;
 use reqwest::{Client, Error, Method, Response};
 use std::env::var;
-
+#[derive(Clone)]
 pub struct Supabase {
     client: Client,
     url: String,
@@ -13,9 +13,9 @@ impl Supabase {
     pub fn new() -> Self {
         dotenv().ok();
 
-        let url = var("SUPABASE_URL").unwrap();
-        let key = var("SUPABASE_KEY").unwrap();
-        let bucket = var("SUPABASE_BUCKET").unwrap();
+        let url = var("SUPABASE_URL").expect("SUPABASE_URL must be set");
+        let key = var("SUPABASE_KEY").expect("SUPABASE_KEY must be set");
+        let bucket = var("SUPABASE_BUCKET").expect("SUPABASE_BUCKET must be set");
         let client = Client::new();
 
         Self {
@@ -50,33 +50,31 @@ impl Supabase {
     }
 
     // CRUD operations
-    pub async fn check_connection(&self) {
-        let response = self
-            .request(Method::GET, &format!("bucket/{}", self.bucket), None)
-            .await;
-        match response {
-            Ok(response) => println!("Status: {}", response.status()),
-            Err(error) => eprintln!("Error: {}", error),
-        }
+    // pub async fn check_connection(&self) {
+    //     let response = self
+    //         .request(Method::GET, &format!("bucket/{}", self.bucket), None)
+    //         .await;
+    //     match response {
+    //         Ok(response) => println!("Status: {}", response.status()),
+    //         Err(error) => eprintln!("Error: {}", error),
+    //     }
+    // }
+
+    pub async fn upload_file(&self, content: &str, filename: &str) -> Result<Response, Error> {
+        self.request(
+            Method::POST,
+            &format!("object/{}/{}", self.bucket, filename),
+            Some(content.to_string()),
+        )
+        .await
     }
 
-    pub async fn upload_file(&self) {
-        let response = self
-            .request(Method::POST, &format!("object/{}/test.md", self.bucket), Some("Hello World!".into()))
-            .await;
-        match response {
-            Ok(response) => println!("Status: {}", response.status()),
-            Err(error) => eprintln!("Error: {}", error),
-        }
-    }
-
-    pub async fn delete_file(&self) {
-        let response = self
-            .request(Method::DELETE, &format!("object/{}/test.md", self.bucket), None)
-            .await;
-        match response {
-            Ok(response) => println!("Status: {}", response.status()),
-            Err(error) => eprintln!("Error: {}", error),
-        }
+    pub async fn delete_file(&self, filename: &str) -> Result<Response, Error> {
+        self.request(
+            Method::DELETE,
+            &format!("object/{}/{}", self.bucket, filename),
+            None,
+        )
+        .await
     }
 }
