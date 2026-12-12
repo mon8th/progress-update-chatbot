@@ -1,10 +1,10 @@
 # Progress Update
 
-> A self-hostable, AI-assisted knowledge management and reporting platform built with Next.js, Rust, PostgreSQL, and retrieval-augmented generation (RAG).
+> A note-taking prototype built with Next.js, Rust, and Supabase Storage. Search and AI-assisted reporting are planned.
 
-**Status:** Early development · Monorepo · Local-first AI architecture (planned)
+**Status:** Early development · Local note creation works · Retrieval and AI features are planned
 
-Progress Update aims to turn everyday reports, research notes, technical documentation, and progress updates into a searchable knowledge base. Users write Markdown documents, save them to a database, and ask natural-language questions about their accumulated knowledge. The system retrieves relevant passages and supplies them to a language model to produce grounded answers with source references.
+Today, users can enter a title and Markdown note in the Next.js form. The Rust API saves the note as a `.md` object in Supabase Storage. The longer-term goal is a searchable knowledge base with grounded answers and source references; database indexing, retrieval, and chat are not implemented yet.
 
 ## Table of contents
 
@@ -14,7 +14,7 @@ Progress Update aims to turn everyday reports, research notes, technical documen
 - [Repository structure](#repository-structure)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
-- [Database design](#database-design)
+- [Database design (planned)](#database-design-planned)
 - [API design](#api-design)
 - [Markdown and RAG](#markdown-and-rag)
 - [Security and privacy](#security-and-privacy)
@@ -29,34 +29,39 @@ Progress Update aims to turn everyday reports, research notes, technical documen
 
 | Feature | Status |
 | --- | --- |
-| Next.js frontend and input page | Existing |
-| Chat route scaffold | Existing; functionality unverified |
-| Rust Cargo backend scaffold | Existing |
+| Next.js frontend and title/content input page | Existing |
+| Chat route | Empty page file; no chat functionality |
+| Rust Axum HTTP server | Existing; listens on `127.0.0.1:8080` |
 | Frontend/backend monorepo | Existing |
-| Markdown submission to backend | Planned |
+| Markdown submission to backend | Existing: `POST /notes` |
+| Supabase Storage upload | Existing: title-derived `.md` filename |
+| Supabase Storage deletion | Backend `DELETE /notes/{id}` exists; no frontend control |
+| Listing or reading saved notes | Not implemented |
 | Markdown preview and export | Planned |
-| Supabase authentication and document CRUD | Planned |
+| Authentication and per-user authorization | Not implemented |
+| PostgreSQL document storage and full CRUD | Planned |
 | PostgreSQL vector search | Planned |
 | Local embedding and chat models | Planned |
 | Source citations and streaming chat | Planned |
 | Multi-user isolation, tests, CI/CD and deployment | Planned |
 
-The existing structure is based on the project screenshots and code shared during development, not a direct repository audit. Commands and interfaces marked planned are design targets, not currently available functionality.
+The current upload uses the submitted title with spaces replaced by hyphens and lowercased. It does not guarantee a unique filename or validate all path characters. Saving the same title again may fail because the object already exists. Commands and interfaces marked planned below are design targets, not available functionality.
 
 ## Technology stack
 
 | Layer | Technology | Purpose |
 | --- | --- | --- |
-| Frontend | Next.js App Router, React, TypeScript | Pages, forms, chat interface |
+| Frontend | Next.js App Router, React, TypeScript | Current note form; chat planned |
 | Styling | Tailwind CSS | Responsive UI |
-| Backend | Rust, Axum (planned) | Typed HTTP API |
+| Backend | Rust, Axum | Current HTTP API |
 | Runtime | Tokio | Asynchronous I/O |
 | Serialization | Serde, serde_json | JSON request/response handling |
-| Database | Supabase PostgreSQL | Durable relational storage |
-| Database access | SQLx, pgvector Rust crate | Parameterized queries and vector types |
-| Authentication | Supabase Auth | User identity and sessions |
-| Markdown | pulldown-cmark, react-markdown | Parsing and safe rendering |
-| HTTP client | Reqwest | Model service requests |
+| Object storage | Supabase Storage | Current `.md` note files |
+| Database (planned) | Supabase PostgreSQL | Relational documents and chunks |
+| Database access (planned) | SQLx, pgvector Rust crate | Parameterized queries and vector types |
+| Authentication (planned) | Supabase Auth | User identity and sessions |
+| Markdown (planned) | pulldown-cmark, react-markdown | Parsing and safe rendering |
+| HTTP client | Reqwest | Current Supabase Storage requests; model requests planned |
 | AI inference | Ollama | Local embedding and generation |
 | Embeddings | nomic-embed-text | Proposed 768-dimensional vectors |
 | Chat model | qwen3:4b | Proposed lightweight local model |
@@ -65,9 +70,13 @@ The existing structure is based on the project screenshots and code shared durin
 | Linting | ESLint; Clippy | Static analysis |
 | Version control | Git, GitLab | Branches, merge requests, CI/CD |
 
-Rust is selected for memory safety, explicit error handling, efficient concurrent I/O and predictable resource usage. PostgreSQL provides transactional document storage and vector search without introducing a separate vector database. Local models avoid per-token API fees, but still require hardware, electricity and maintenance. The proposed model choices are replaceable; check model licenses before redistribution or commercial deployment.
+Rust is selected for memory safety, explicit error handling, efficient concurrent I/O and predictable resource usage. PostgreSQL is a future option for transactional document storage and vector search. Local models would avoid per-token API fees, but still require hardware, electricity and maintenance. The proposed model choices are replaceable; check model licenses before redistribution or commercial deployment.
 
 ## Architecture
+
+Current save path: browser form → `POST http://127.0.0.1:8080/notes` → Axum handler → Supabase Storage. The browser calls Rust directly using `NEXT_PUBLIC_API_URL`. Axum allows the `http://localhost:3000` origin through CORS. The Supabase key stays in the backend environment.
+
+### Target architecture (planned)
 
 ```mermaid
 flowchart TD
@@ -81,7 +90,7 @@ flowchart TD
     O --> L[Chat model]
 ```
 
-The frontend handles presentation and session management. The Rust API validates identity, authorizes access, processes documents, coordinates retrieval and calls the model service. PostgreSQL stores original Markdown and derived chunks. Ollama receives only the text necessary for inference. Database credentials and model endpoints remain server-side.
+In the target design, the frontend would handle presentation and sessions. The Rust API would validate identity, authorize access, index documents, coordinate retrieval and call the model service. PostgreSQL would store original Markdown and derived chunks. None of these planned authentication, indexing, retrieval or inference components are part of the current save flow.
 
 ### Document ingestion
 
@@ -121,13 +130,15 @@ progress-update/
 │   └── tsconfig.json
 ├── backend/
 │   ├── src/main.rs
+│   ├── src/routes/{mod,notes}.rs
+│   ├── src/services/{mod,supabase}.rs
 │   ├── Cargo.toml
 │   └── Cargo.lock
 ├── .gitignore
 └── README.md
 ```
 
-Proposed additions: `backend/src/routes/`, `services/`, `models/`, `auth/`, `db/`, `tests/`, `supabase/migrations/`, `docs/`, `.gitlab-ci.yml`, and `compose.yaml`. Keep a single `.git` directory at the repository root.
+Proposed additions: `backend/src/models/`, `auth/`, `db/`, `tests/`, `supabase/migrations/`, `docs/`, `.gitlab-ci.yml`, and `compose.yaml`. Keep a single `.git` directory at the repository root.
 
 ## Getting started
 
@@ -136,7 +147,7 @@ Proposed additions: `backend/src/routes/`, `services/`, `models/`, `auth/`, `db/
 - Git and access to the GitLab repository.
 - Node.js and npm compatible with the installed Next.js version (inspect `frontend/package.json`).
 - Rust stable and Cargo. Rust 1.85 was observed in the development environment; dependency requirements may necessitate a newer version.
-- Supabase project or local Supabase CLI and Docker (for planned persistence).
+- Supabase project with a Storage bucket and an API key configured for the backend.
 - Ollama and sufficient RAM/disk space (for planned AI functionality).
 
 ```bash
@@ -146,14 +157,20 @@ rustc --version
 cargo --version
 ```
 
-### Clone and run the existing scaffold
+### Run the current note-saving flow
 
-```bash
-git clone <your-gitlab-repository-url>
-cd progress-update
-```
+From the repository root, create local environment files (see [Configuration](#configuration)). Start the backend first:
 
 Terminal 1:
+
+```bash
+cd backend
+cargo run
+```
+
+The server listens on `127.0.0.1:8080`. Start Next.js in a second terminal:
+
+Terminal 2:
 
 ```bash
 cd frontend
@@ -161,43 +178,17 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 and navigate to `/input`. The current input handler logs the textarea value in the browser console; persistence is not yet confirmed. Avoid entering sensitive data while console logging is enabled.
+Open `http://localhost:3000/input`. Enter a title and Markdown content, then choose **Save note**. The form resets when the API returns success; on failure it currently logs to the browser console. Check the configured Supabase Storage bucket for the resulting `.md` object. Use `localhost:3000` exactly: the current backend CORS configuration allows that origin, not `127.0.0.1:3000`.
 
-Terminal 2, from the repository root:
-
-```bash
-cd backend
-cargo run
-```
-
-If the backend is still the default Cargo scaffold, it prints `Hello, world!` and exits. To implement the proposed HTTP server:
+You can test the Rust API separately:
 
 ```bash
-cargo add axum
-cargo add tokio --features full
-cargo add serde --features derive
-cargo add serde_json
+curl -i http://127.0.0.1:8080/notes \
+  -H 'Content-Type: application/json' \
+  -d '{"filename":"weekly-progress","content":"# Week 1\nA new note."}'
 ```
 
-Example `backend/src/main.rs`:
-
-```rust
-use axum::{routing::get, Router};
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let app = Router::new().route("/health", get(|| async { "ok" }));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
-    axum::serve(listener, app).await?;
-    Ok(())
-}
-```
-
-```bash
-curl http://127.0.0.1:8080/health
-```
-
-Expected response after implementing the server: `ok`.
+On success the API returns `201 Created`; this creates `weekly-progress.md` in the bucket. Repeating the same title can fail if the object already exists. There is no `/health` endpoint yet.
 
 ### Set up local AI (planned)
 
@@ -220,37 +211,27 @@ Sign in, open `/input`, write a title and Markdown report, preview and submit it
 
 ## Configuration
 
-Create local environment files from examples once configuration loading is implemented. Rust does not automatically load `.env`; use a library such as dotenvy for local development or inject environment variables through the runtime.
+The backend already loads `backend/.env` with dotenvy when started from the `backend` directory. Next.js reads `frontend/.env` during development. These files are gitignored; do not commit real keys.
 
-Proposed `frontend/.env.example`:
+Current local `frontend/.env` values:
 
 ```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
-BACKEND_URL=http://127.0.0.1:8080
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8080
 ```
 
-Proposed `backend/.env.example`:
+Current local `backend/.env` values:
 
 ```dotenv
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
 SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-APP_BIND=127.0.0.1:8080
-ALLOWED_ORIGIN=http://localhost:3000
-OLLAMA_BASE_URL=http://127.0.0.1:11434
-EMBEDDING_MODEL=nomic-embed-text
-CHAT_MODEL=qwen3:4b
-EMBEDDING_DIM=768
-RAG_TOP_K=5
-MAX_DOCUMENT_BYTES=1048576
-RUST_LOG=info
+SUPABASE_KEY=YOUR_SERVER_SIDE_KEY
+SUPABASE_BUCKET=YOUR_BUCKET_NAME
 ```
 
-These names are proposed contracts, not existing configuration variables. Use a server-side Next.js proxy for `BACKEND_URL`, or explicitly configure a public API URL and restrictive CORS for direct browser requests. Never put database passwords, privileged Supabase keys or private model credentials in `NEXT_PUBLIC_*` variables. Use the connection string supplied by Supabase and verified TLS in production; configure the pooler mode and SQLx prepared statements compatibly.
+`NEXT_PUBLIC_API_URL` is sent to the browser; `SUPABASE_KEY` must remain server-side. The backend currently binds to `127.0.0.1:8080` and hardcodes `http://localhost:3000` as its allowed CORS origin. Both are local-development settings. The database, Ollama and model configuration discussed later is planned, not currently read by the app.
 
-## Database design
+## Database design (planned)
 
-Store Markdown as PostgreSQL `TEXT`; physical `.md` files are unnecessary unless users request exports. Supabase Storage can optionally hold attachments, with private buckets and ownership policies.
+The current app stores Markdown as `.md` objects in Supabase Storage. The following PostgreSQL schema is a proposed redesign for search, ownership and revision tracking; it has not been migrated or connected to the running backend. In that design, Markdown could instead be stored as PostgreSQL `TEXT`, with Supabase Storage reserved for attachments or exports.
 
 ### Proposed initial migration
 
@@ -324,7 +305,18 @@ Bind `$2` from verified identity, never from an untrusted request body. Clamp `$
 
 ## API design
 
-Proposed JSON REST API, versioned under `/api/v1`. All document and chat routes require a verified access token. Health responses must not reveal secrets or internal topology.
+Current unversioned Axum API (no authentication or ownership enforcement yet):
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/notes` | Upload Markdown to Supabase Storage |
+| DELETE | `/notes/{id}` | Delete the object identified by its filename |
+
+The create request is `{"filename":"Weekly progress","content":"# Week 1"}`. The backend lowercases the filename, replaces spaces with hyphens, appends `.md`, and forwards the content as the file body. Success returns `201` and Supabase's response body, not a stable app-level note ID. Errors currently return `500` with upstream details. The delete route is not called by the frontend. There is no list, read, update, chat or health endpoint.
+
+### Target API (planned)
+
+The following JSON REST API is a design proposal, versioned under `/api/v1`. It is not implemented. Document and chat routes would require a verified access token. Health responses should not reveal secrets or internal topology.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -393,7 +385,7 @@ Prompt instructions are not a security boundary. The model must not receive unau
 
 ## Security and privacy
 
-Security controls below are requirements for the planned implementation, not claims of completed security work.
+The current prototype has no user authentication, ownership checks, rate limiting, app-level content/filename validation or request timeouts. Its CORS rule permits the local frontend origin but does not authenticate callers. The upload path is derived from user-provided text with only spaces replaced, so it needs proper path validation and a unique ID before public use. Keep the Supabase bucket private if notes are not meant to be public. The controls below are requirements for a future deployment, not claims of completed security work.
 
 ### Threat model
 
@@ -460,6 +452,10 @@ Document an incident contact before public deployment. Revoke compromised creden
 
 ## Testing and quality
 
+Current checks: run `cargo check` from `backend/` and `npm run lint` from `frontend/`. There are no automated integration tests for uploading or deleting a note. The empty `frontend/src/app/chat/page.tsx` still needs implementation before treating a full Next.js build as a release gate.
+
+The following is a broader target quality workflow:
+
 ```bash
 cd frontend
 npm ci
@@ -481,7 +477,7 @@ Proposed tests: Markdown parsing, request validation, authentication failures, c
 
 ## Deployment and CI/CD
 
-For local development run frontend, backend and Ollama separately. For production deploy Next.js and Rust as independent services, use hosted or self-managed Supabase, and host Ollama on a private machine with sufficient memory. A static frontend deployment cannot run a Next.js server-side proxy; choose deployment mode accordingly. Never assume localhost refers to another container or remote host. Use private service DNS and TLS as appropriate.
+For the current local workflow, run the frontend and backend separately; Ollama is not needed. For a future deployment, Next.js and Rust can be separate services, with hosted or self-managed Supabase and an optional private Ollama instance. The current browser API URL, Axum bind address and CORS origin are hardcoded for local development and must be configured for the deployment environment. Never assume localhost refers to another container or remote host. Use private service DNS and TLS as appropriate.
 
 Suggested GitLab pipeline (create `.gitlab-ci.yml` only after checking runner compatibility and selecting pinned image versions):
 
@@ -517,9 +513,12 @@ Monitor API latency/error rates, database pool saturation, indexing backlog, mod
 | --- | --- |
 | `onSubmitMessage is not a function` | Next.js route pages do not receive arbitrary callback props; use a child component or submit directly |
 | Button does nothing | Ensure submit button belongs to the form |
-| `cargo run` exits immediately | Default Cargo scaffold is not an HTTP server |
+| `cargo run` reports address already in use | Another process is listening on `127.0.0.1:8080`; stop it before restarting the backend |
 | API connection refused | Verify listener, port and container/network address |
-| Browser CORS error | Check exact origin and preflight handling or same-origin proxy |
+| Browser reports a network error | Check that Rust is running, `NEXT_PUBLIC_API_URL` points to `127.0.0.1:8080`, and the page uses the allowed `http://localhost:3000` origin; restart both servers after config changes |
+| Browser CORS error | Check the exact page origin against `backend/src/main.rs` and the preflight response; CORS does not grant authorization |
+| Save button appears to do nothing | Check the browser console and Network tab; the current form does not show server errors in the UI |
+| Supabase upload returns 400 | Check the bucket, object name and Supabase response; duplicate or invalid object names may be rejected |
 | Database connection fails | Verify connection string, TLS, network and pooler mode |
 | Vector dimension mismatch | Verify model output and schema; reindex if changing models |
 | No retrieval results | Check ownership, ready status, revision, model and query relevance |
@@ -550,11 +549,15 @@ Use conventional commit prefixes (`feat`, `fix`, `refactor`, `docs`, `test`, `ch
 
 - [x] Initialize frontend and input page scaffold.
 - [x] Establish frontend/backend monorepo structure.
-- [ ] Confirm generated files are excluded from Git tracking.
-- [ ] Implement Axum health and document endpoints.
-- [ ] Connect Supabase and apply reviewed migrations.
+- [x] Exclude local environment files and generated build artifacts from Git via `.gitignore`.
+- [x] Implement Axum create and delete note routes.
+- [x] Connect note creation to Supabase Storage and the frontend form.
+- [ ] Return a stable note ID and add list/read/update endpoints and frontend views.
+- [ ] Add an Axum health endpoint.
+- [ ] Add validated, unique filenames and app-level request limits.
+- [ ] Connect PostgreSQL and apply reviewed migrations for the proposed database design.
 - [ ] Implement authentication and ownership enforcement.
-- [ ] Save, list, edit, delete and export Markdown documents.
+- [ ] Add frontend controls for listing, editing, deleting and exporting Markdown documents.
 - [ ] Add safe Markdown preview.
 - [ ] Implement durable indexing jobs and local embeddings.
 - [ ] Implement authorized vector retrieval and source-grounded chat.
