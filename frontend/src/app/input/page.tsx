@@ -1,35 +1,67 @@
 "use client";
 
-export default function InputPage() {
-	const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		const message = event.currentTarget.elements.namedItem(
-			"message",
-		) as HTMLTextAreaElement;
-		console.log(message.value);
-	};
+import React from "react";
 
+export default function InputPage() {
+	async function onSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+		event.preventDefault();
+
+		const form = event.currentTarget;
+		const formData = new FormData(form);
+
+		const filename = String(formData.get("title")).trim();
+		const content = String(formData.get("message")).trim();
+
+		if (!filename || !content) return;
+
+		try {
+			const response = await fetch(
+				`${process.env.NEXT_PUBLIC_API_URL}/notes`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ filename, content }),
+				}
+			);
+
+			if (!response.ok) {
+				throw new Error(`Failed to save note: ${response.status}`);
+			}
+			form.reset();
+		} catch (error) {
+			console.error(error);
+		}
+	}
 	return (
-		<div className="flex flex-col min-h-screen bg-white items-center py-6">
-			<h1 className="text-3xl font-bold text-gray-800 mb-4">
-				Write your bitchass md messages in:
-			</h1>
-			<div className="rounded-lg p-3">
-				<form className="items-center flex flex-col" onSubmit={handleSubmit}>
-					<button
-						type="submit"
-						className="bg-amber-200 hover:bg-amber-400 text-white rounded-lg px-4 py-2 mb-2"
-					>
-						{" "}
-						Submit{" "}
-					</button>
-					<textarea
-						name="message"
-						className="w-full h-64 p-12 border border-black text-2xl rounded-lg text-black"
-						placeholder="Write your bitchass md messages in here..."
-					></textarea>
+		<div className="min-h-screen bg-stone-100 text-stone-900">
+			<main className="max-w-3xl mx-auto px-6 py-12">
+				<form onSubmit={onSubmit}>
+					<div className="bg-white border border-stone-200 rounded-2xl p-6">
+						<input
+							name="title"
+							type="text"
+							placeholder="Yo fuckin little bitch's title"
+							className="w-full text-2xl font-semibold outline-none placeholder:text-stone-400"
+							required
+						/>
+						<div className="border-b border-stone-100 my-5" />
+						<textarea
+							name="message"
+							placeholder="What's on your mind today, bitchass?"
+							className="w-full h-80 resize-none outline-none text-base leading-relaxed placeholder:text-stone-400"
+							required
+						/>
+					</div>
+					<div className="flex items-center justify-center mt-5">
+						<button
+							type="submit"
+							className="bg-stone-900 hover:bg-stone-700 text-white px-6 py-3 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+						>
+							Save note
+						</button>
+					</div>
 				</form>
-			</div>
+			</main>
 		</div>
 	);
 }
